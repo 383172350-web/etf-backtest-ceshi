@@ -170,11 +170,77 @@ def _fetch_tencent(code: str, start_date: str, end_date: str) -> pd.DataFrame:
         return pd.DataFrame()
 
 
+# ========== findb API ==========
+def _fetch_findb(code: str, start_date: str, end_date: str) -> pd.DataFrame:
+    """使用 findb API 获取数据"""
+    TOKEN = "sk_live_7orj6tBMMNiB.4eAcaTYc65icYsacCZksDfkHqvVvQyKfdbPf0X8aiR0"
+    
+    pure_code, suffix = _extract_code_suffix(code)
+    if not pure_code:
+        return pd.DataFrame()
+    
+    # 计算天数
+    import datetime
+    start_dt = datetime.datetime.strptime(start_date, "%Y-%m-%d")
+    end_dt = datetime.datetime.strptime(end_date, "%Y-%m-%d")
+    days = (end_dt - start_dt).days + 1
+    limit = max(days, 5)
+    
+    url = f"https://api.jiucaicat.icu:8443/api/bars?code={pure_code}.{suffix}&freq=daily&limit={limit}"
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+    
+    try:
+        resp = requests.get(url, headers=headers, timeout=30)
+        data = resp.json()
+        
+        if not data or not isinstance(data, list) or len(data) == 0:
+            return pd.DataFrame()
+        
+        df = pd.DataFrame(data)
+        df.columns = [c.lower() for c in df.columns]
+        
+        # 重命名列（根据 findb 返回格式调整）
+        col_map = {}
+        for c in df.columns:
+            if c in ('time', 'date', 'timestamp', 'datetime'):
+                col_map[c] = 'date'
+            elif c in ('open', 'o'):
+                col_map[c] = 'open'
+            elif c in ('high', 'h'):
+                col_map[c] = 'high'
+            elif c in ('low', 'l'):
+                col_map[c] = 'low'
+            elif c in ('close', 'c'):
+                col_map[c] = 'close'
+            elif c in ('volume', 'vol', 'v'):
+                col_map[c] = 'volume'
+        
+        df = df.rename(columns=col_map)
+        
+        # 处理日期
+        if 'date' in df.columns:
+            df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
+        
+        for col in ['open', 'high', 'low', 'close', 'volume']:
+            if col not in df.columns:
+                return pd.DataFrame()
+        
+        df = df[['date', 'open', 'high', 'low', 'close', 'volume']].sort_values('date').reset_index(drop=True)
+        df['amount'] = df['volume'] * df['close']
+        
+        # 按日期范围筛选
+        df = df[(df['date'] >= start_date) & (df['date'] <= end_date)]
+        return df
+    except Exception as e:
+        print(f"findb error: {e}")
+        return pd.DataFrame()
+
+
 # ========== 统一入口 ==========
 def fetch_data(code: str, start_date: str, end_date: str, source: str = "auto") -> dict:
     """
     获取数据，返回字典包含结果和状态
-    source: "local" | "eastmoney" | "tencent" | "auto"
+    source: "local" | "eastmoney" | "tencent" | "findb" | "auto"
     """
     result = {"source": source, "code": code, "rows": 0, "df": pd.DataFrame(), "error": None}
     
@@ -198,6 +264,14 @@ def fetch_data(code: str, start_date: str, end_date: str, source: str = "auto") 
         df = _fetch_tencent(code, start_date, end_date)
         if not df.empty:
             result["source"] = "tencent"
+            result["df"] = df
+            result["rows"] = len(df)
+            return result
+    
+    if source in ("auto", "findb"):
+        df = _fetch_findb(code, start_date, end_date)
+        if not df.empty:
+            result["source"] = "findb"
             result["df"] = df
             result["rows"] = len(df)
             return result
