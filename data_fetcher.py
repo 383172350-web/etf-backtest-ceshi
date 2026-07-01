@@ -9,9 +9,31 @@ import os
 LOCAL_PKL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ETF", "1d")
 
 
+def _extract_code_suffix(code: str) -> tuple:
+    """从sh510300提取510300和SH"""
+    code = code.strip().lower()
+    if code.startswith('sh'):
+        return code[2:], 'SH'
+    elif code.startswith('sz'):
+        return code[2:], 'SZ'
+    elif code.startswith('hk'):
+        return code[2:], 'HK'
+    elif code.startswith('us'):
+        return code[2:], 'US'
+    elif code.isdigit():
+        if code.startswith(('51', '56', '58', '59', '60')):
+            return code, 'SH'
+        return code, 'SZ'
+    return None, None
+
+
 def _fetch_local_pkl(code: str, start_date: str, end_date: str) -> pd.DataFrame:
     """从本地pkl读取K线数据"""
-    fname = f"{code.upper()}_1d.pkl"
+    pure_code, suffix = _extract_code_suffix(code)
+    if not pure_code:
+        return pd.DataFrame()
+    
+    fname = f"{pure_code}_{suffix}_1d.pkl"
     pkl_path = os.path.join(LOCAL_PKL_DIR, fname)
     
     if not os.path.exists(pkl_path):
