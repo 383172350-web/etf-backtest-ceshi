@@ -186,7 +186,7 @@ def _fetch_findb(code: str, start_date: str, end_date: str) -> pd.DataFrame:
     days = (end_dt - start_dt).days + 1
     limit = max(days, 3000)  # 至少3000条，确保覆盖12年历史到近期
     
-    url = f"https://api.jiucaicat.icu:8443/api/bars?code={pure_code}.{suffix}&freq=daily&limit={limit}"
+    url = f"https://api.jiucaicat.icu:8443/api/bars?code={pure_code}.{suffix}&freq=daily&limit={limit}&order=desc"
     headers = {"Authorization": f"Bearer {TOKEN}"}
     
     try:
