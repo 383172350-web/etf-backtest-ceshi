@@ -179,51 +179,41 @@ def _fetch_findb(code: str, start_date: str, end_date: str) -> pd.DataFrame:
     if not pure_code:
         return pd.DataFrame()
     
-    # 计算天数
+    # 计算天数，但最小取500确保覆盖历史到近期
     import datetime
     start_dt = datetime.datetime.strptime(start_date, "%Y-%m-%d")
     end_dt = datetime.datetime.strptime(end_date, "%Y-%m-%d")
     days = (end_dt - start_dt).days + 1
-    limit = max(days, 5)
+    limit = max(days, 3000)  # 至少3000条，确保覆盖12年历史到近期
     
     url = f"https://api.jiucaicat.icu:8443/api/bars?code={pure_code}.{suffix}&freq=daily&limit={limit}"
     headers = {"Authorization": f"Bearer {TOKEN}"}
     
     try:
-        resp = requests.get(url, headers=headers, timeout=30)
+        resp = requests.get(url, headers=headers, timeout=60)
         data = resp.json()
         
-        if not data or not isinstance(data, list) or len(data) == 0:
+        # findb 返回格式: {"data": [{"datetime": "...", "open": ..., ...}]}
+        records = data.get("data", []) if isinstance(data, dict) else data
+        if not records or not isinstance(records, list):
             return pd.DataFrame()
         
-        df = pd.DataFrame(data)
+        df = pd.DataFrame(records)
         df.columns = [c.lower() for c in df.columns]
         
-        # 重命名列（根据 findb 返回格式调整）
-        col_map = {}
-        for c in df.columns:
-            if c in ('time', 'date', 'timestamp', 'datetime'):
-                col_map[c] = 'date'
-            elif c in ('open', 'o'):
-                col_map[c] = 'open'
-            elif c in ('high', 'h'):
-                col_map[c] = 'high'
-            elif c in ('low', 'l'):
-                col_map[c] = 'low'
-            elif c in ('close', 'c'):
-                col_map[c] = 'close'
-            elif c in ('volume', 'vol', 'v'):
-                col_map[c] = 'volume'
+        # 重命名列
+        df = df.rename(columns={
+            'datetime': 'date',
+            'time': 'date',
+        })
         
-        df = df.rename(columns=col_map)
-        
-        # 处理日期
-        if 'date' in df.columns:
-            df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
-        
+        # 确保标准列名
         for col in ['open', 'high', 'low', 'close', 'volume']:
             if col not in df.columns:
                 return pd.DataFrame()
+        
+        # 处理日期
+        df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
         
         df = df[['date', 'open', 'high', 'low', 'close', 'volume']].sort_values('date').reset_index(drop=True)
         df['amount'] = df['volume'] * df['close']
