@@ -31,7 +31,7 @@ col1, col2, col3 = st.columns([2, 2, 1])
 with col1:
     code = st.text_input("ETF代码", value="sh510300", help="格式：sh510300 或 sz159915")
 with col2:
-    source = st.selectbox("数据源", ["auto", "local", "akshare"], help="auto=先本地后在线")
+    source = st.selectbox("数据源", ["auto", "local", "akshare", "akshare_tx"], help="auto=先本地后东方财富后腾讯")
 with col3:
     st.write("")
     st.write("")

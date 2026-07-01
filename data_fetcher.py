@@ -99,10 +99,45 @@ def _fetch_akshare(code: str, start_date: str, end_date: str) -> pd.DataFrame:
         return pd.DataFrame()
 
 
+def _fetch_akshare_tx(code: str, start_date: str, end_date: str) -> pd.DataFrame:
+    """使用AKShare腾讯数据源获取ETF K线数据"""
+    try:
+        import akshare as ak
+    except ImportError:
+        return pd.DataFrame()
+    
+    # 去掉 sh/sz 前缀
+    pure_code = code[2:] if code[:2].lower() in ('sh', 'sz') else code
+    
+    try:
+        df = ak.stock_zh_a_hist_tx(
+            symbol=pure_code,
+            period="daily",
+            start_date=start_date.replace("-", ""),
+            end_date=end_date.replace("-", ""),
+            adjust="qfq"
+        )
+        if df.empty:
+            return pd.DataFrame()
+        
+        df.columns = [c.lower() for c in df.columns]
+        df = df.rename(columns={
+            '日期': 'date', '开盘': 'open', '最高': 'high',
+            '最低': 'low', '收盘': 'close', '成交量': 'volume'
+        })
+        df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
+        df = df[['date', 'open', 'high', 'low', 'close', 'volume']].sort_values('date').reset_index(drop=True)
+        df['amount'] = df['volume'] * df['close']
+        return df
+    except Exception as e:
+        print(f"akshare_tx error: {e}")
+        return pd.DataFrame()
+
+
 def fetch_data(code: str, start_date: str, end_date: str, source: str = "auto") -> dict:
     """
     获取数据，返回字典包含结果和状态
-    source: "local" | "akshare" | "auto"
+    source: "local" | "akshare" | "akshare_tx" | "auto"
     """
     result = {"source": source, "code": code, "rows": 0, "df": pd.DataFrame(), "error": None}
     
@@ -118,6 +153,14 @@ def fetch_data(code: str, start_date: str, end_date: str, source: str = "auto") 
         df = _fetch_akshare(code, start_date, end_date)
         if not df.empty:
             result["source"] = "akshare"
+            result["df"] = df
+            result["rows"] = len(df)
+            return result
+    
+    if source in ("auto", "akshare_tx"):
+        df = _fetch_akshare_tx(code, start_date, end_date)
+        if not df.empty:
+            result["source"] = "akshare_tx"
             result["df"] = df
             result["rows"] = len(df)
             return result
